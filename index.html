@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Live cloud vision and safety telemetry dashboard for the Smart Assistive Glasses capstone project." />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#020617" />
+  <title>Smart Assistive Glasses — Live Telemetry</title>
+
+  <!-- Apply the saved theme before first paint to avoid a flash of the wrong theme. -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('sag-theme');
+        document.documentElement.classList.toggle('dark', saved !== 'light');
+      } catch (error) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'Liberation Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html {
+      color-scheme: light;
+      scroll-behavior: smooth;
+    }
+    html.dark {
+      color-scheme: dark;
+    }
+
+    body {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+
+    ::selection {
+      background-color: rgb(14 165 233 / 0.28);
+    }
+
+    /* Theme toggle icons: moon in light mode, sun in dark mode. */
+    #iconSun { display: none; }
+    #iconMoon { display: block; }
+    html.dark #iconSun { display: block; }
+    html.dark #iconMoon { display: none; }
+
+    /* Filter pills (active state is driven by aria-selected). */
+    .filter-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      white-space: nowrap;
+      border-radius: 9999px;
+      border: 1px solid rgb(226 232 240);
+      background-color: rgb(255 255 255 / 0.75);
+      padding: 0.5rem 0.9rem;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: rgb(51 65 85);
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+    }
+    .filter-tab:hover {
+      border-color: rgb(148 163 184);
+      color: rgb(15 23 42);
+      transform: translateY(-1px);
+    }
+    .filter-tab:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgb(14 165 233 / 0.45);
+    }
+    .filter-tab[aria-selected="true"] {
+      border-color: rgb(3 105 161);
+      background-color: rgb(3 105 161);
+      color: #ffffff;
+      box-shadow: 0 12px 24px -14px rgb(3 105 161 / 0.85);
+    }
+    .dark .filter-tab {
+      border-color: rgb(255 255 255 / 0.10);
+      background-color: rgb(255 255 255 / 0.04);
+      color: rgb(203 213 225);
+    }
+    .dark .filter-tab:hover {
+      border-color: rgb(255 255 255 / 0.22);
+      background-color: rgb(255 255 255 / 0.08);
+      color: #ffffff;
+    }
+    .dark .filter-tab[aria-selected="true"] {
+      border-color: rgb(56 189 248);
+      background-color: rgb(14 165 233);
+      color: rgb(2 6 23);
+      box-shadow: 0 12px 28px -14px rgb(56 189 248 / 0.9);
+    }
+    .tab-count {
+      display: inline-flex;
+      min-width: 1.45rem;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      background-color: rgb(226 232 240);
+      padding: 0.1rem 0.4rem;
+      font-size: 0.6875rem;
+      font-weight: 800;
+      line-height: 1.25;
+      color: rgb(71 85 105);
+      font-variant-numeric: tabular-nums;
+    }
+    .dark .tab-count {
+      background-color: rgb(255 255 255 / 0.08);
+      color: rgb(203 213 225);
+    }
+    .filter-tab[aria-selected="true"] .tab-count {
+      background-color: rgb(255 255 255 / 0.22);
+      color: #ffffff;
+    }
+    .dark .filter-tab[aria-selected="true"] .tab-count {
+      background-color: rgb(2 6 23 / 0.18);
+      color: rgb(2 6 23);
+    }
+
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.82); }
+    }
+    .pulse-dot {
+      animation: softPulse 1.7s ease-in-out infinite;
+    }
+
+    @keyframes badgePulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0.30); }
+      50% { box-shadow: 0 0 0 6px rgb(239 68 68 / 0); }
+    }
+    .badge-pulse-red {
+      animation: badgePulseRed 2s ease-in-out infinite;
+    }
+
+    @keyframes badgePulseAmber {
+      0%, 100% { box-shadow: 0 0 0 0 rgb(245 158 11 / 0.32); }
+      50% { box-shadow: 0 0 0 6px rgb(245 158 11 / 0); }
+    }
+    .badge-pulse-amber {
+      animation: badgePulseAmber 2s ease-in-out infinite;
+    }
+
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.995); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .card-enter {
+      animation: cardIn 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .animate-fade-in {
+      animation: fadeIn 200ms ease-out both;
+    }
+
+    @keyframes floatGlow {
+      0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.8; }
+      50% { transform: translate3d(0, -14px, 0) scale(1.04); opacity: 1; }
+    }
+    .float-glow {
+      animation: floatGlow 12s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Slim, theme-aware scrollbars for the horizontal filter row. */
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900 antialiased transition-colors duration-300 dark:bg-slate-950 dark:text-slate-100">
+  <!-- Ambient background -->
+  <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+    <div class="float-glow absolute -left-40 -top-48 h-[34rem] w-[34rem] rounded-full bg-sky-400/15 blur-3xl dark:bg-sky-500/10"></div>
+    <div class="float-glow absolute -right-40 top-24 h-[30rem] w-[30rem] rounded-full bg-indigo-400/15 blur-3xl dark:bg-indigo-500/10"></div>
+    <div class="absolute inset-x-0 bottom-0 h-[26rem] bg-gradient-to-t from-slate-200/60 to-transparent dark:from-slate-900/50"></div>
+  </div>
+
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl transition-colors duration-300 dark:border-white/10 dark:bg-slate-950/75">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+      <div class="flex min-w-0 items-center gap-3">
+        <div class="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400 via-sky-500 to-indigo-600 shadow-lg shadow-sky-500/30 ring-1 ring-inset ring-white/25">
+          <svg viewBox="0 0 48 48" fill="none" class="h-7 w-7 text-white" aria-hidden="true">
+            <rect x="5" y="16" width="16" height="12" rx="5" stroke="currentColor" stroke-width="2.6" />
+            <rect x="27" y="16" width="16" height="12" rx="5" stroke="currentColor" stroke-width="2.6" />
+            <path d="M21 21.5h6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M5 19 3 12.5M43 19l2-6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="13" cy="22" r="2" fill="currentColor" />
+          </svg>
+          <span class="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400 dark:border-slate-950"></span>
+        </div>
+        <div class="min-w-0">
+          <h1 class="truncate text-base font-extrabold tracking-tight text-slate-900 sm:text-lg dark:text-white">Smart Assistive Glasses</h1>
+          <p class="hidden truncate text-xs font-medium text-slate-600 sm:block dark:text-slate-400">Live Cloud Vision &amp; Safety Telemetry</p>
+        </div>
+      </div>
+
+      <div class="ml-auto flex items-center gap-2 sm:gap-3">
+        <div id="statusPill" class="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-50/90 px-3 py-1.5 text-xs font-semibold text-amber-700 shadow-sm transition-colors duration-300 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-300" title="Connecting to Firebase…" role="status" aria-live="polite">
+          <span class="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+            <span id="statusPing" class="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping"></span>
+            <span id="statusDot" class="pulse-dot relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500"></span>
+          </span>
+          <span id="statusText">Connecting…</span>
+        </div>
+
+        <button id="themeToggle" type="button" class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-600 shadow-sm transition hover:-translate-y-0.5 hover:bg-white hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white" aria-label="Switch to light mode" title="Switch to light mode">
+          <svg id="iconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" />
+          </svg>
+          <svg id="iconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+    <!-- Connection warning (only visible when polling fails) -->
+    <div id="offlineBanner" class="mb-5 hidden items-start gap-3 rounded-2xl border border-red-300/80 bg-red-50/90 p-3.5 text-sm text-red-800 shadow-sm dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200 sm:p-4" role="status">
+      <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-600 dark:bg-red-500/15 dark:text-red-300" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
+          <path d="M12 9v4M12 17h.01" />
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+        </svg>
+      </span>
+      <div class="min-w-0 flex-1">
+        <p class="font-bold">Cloud connection interrupted</p>
+        <p id="offlineBannerText" class="mt-0.5 text-red-700/90 dark:text-red-300/90">Showing the last successful sync. The dashboard retries automatically every 2 seconds.</p>
+      </div>
+      <button id="offlineRetry" type="button" class="mt-0.5 shrink-0 rounded-lg border border-red-300/80 bg-white/70 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 dark:border-red-400/30 dark:bg-white/5 dark:text-red-200 dark:hover:bg-white/10">Retry now</button>
+    </div>
+
+    <!-- Overview heading -->
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <p class="text-[11px] font-extrabold uppercase tracking-[0.22em] text-sky-700 dark:text-sky-400">Capstone Telemetry</p>
+        <h2 class="mt-1 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-white">Safety overview</h2>
+      </div>
+      <p id="lastSyncText" class="font-mono text-[11px] text-slate-600 dark:text-slate-400">Waiting for first sync…</p>
+    </div>
+
+    <!-- KPI cards -->
+    <section aria-label="Live summary metrics" class="grid auto-rows-fr grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <button type="button" data-kpi-filter="all" class="group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-violet-300 hover:shadow-xl hover:shadow-violet-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 dark:border-white/10 dark:bg-slate-900/60 dark:shadow-black/20 dark:hover:border-violet-400/40 sm:p-5">
+        <div class="flex items-start justify-between gap-2">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600 ring-1 ring-inset ring-violet-500/20 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/20">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
+              <ellipse cx="12" cy="5" rx="8" ry="3" />
+              <path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+              <path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
+            </svg>
+          </span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 translate-y-0.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-violet-400 dark:text-slate-600" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </div>
+        <p id="kpiTotalValue" class="mt-4 text-3xl font-black tabular-nums tracking-tight text-slate-900 dark:text-white sm:text-4xl">0</p>
+        <p class="mt-1 text-[13px] font-bold leading-snug text-slate-800 dark:text-slate-100 sm:text-sm">Total Logs</p>
+        <p class="mt-0.5 hidden text-[11px] font-medium text-slate-600 sm:block dark:text-slate-400">All cloud records</p>
+      </button>
+
+      <button type="button" data-kpi-filter="scenes" class="group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60 dark:border-white/10 dark:bg-slate-900/60 dark:shadow-black/20 dark:hover:border-sky-400/40 sm:p-5">
+        <div class="flex items-start justify-between gap-2">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/20">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
+              <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 translate-y-0.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-sky-400 dark:text-slate-600" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </div>
+        <p id="kpiScenesValue" class="mt-4 text-3xl font-black tabular-nums tracking-tight text-slate-900 dark:text-white sm:text-4xl">0</p>
+        <p class="mt-1 text-[13px] font-bold leading-snug text-slate-800 dark:text-slate-100 sm:text-sm">Analyzed Scenes</p>
+        <p class="mt-0.5 hidden text-[11px] font-medium text-slate-600 sm:block dark:text-slate-400">Visual scene reports</p>
+      </button>
+
+      <button type="button" data-kpi-filter="sos" class="group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-red-300 hover:shadow-xl hover:shadow-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/60 dark:border-white/10 dark:bg-slate-900/60 dark:shadow-black/20 dark:hover:border-red-400/40 sm:p-5">
+        <div class="flex items-start justify-between gap-2">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-red-500/10 text-red-600 ring-1 ring-inset ring-red-500/20 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
+              <path d="M6 18v-5a6 6 0 0 1 12 0v5" />
+              <path d="M4 18h16M4 21h16" />
+              <path d="M12 3v1.5M4.9 5.9l1 1M19.1 5.9l-1 1" />
+            </svg>
+          </span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 translate-y-0.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-red-400 dark:text-slate-600" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </div>
+        <p id="kpiSosValue" class="mt-4 text-3xl font-black tabular-nums tracking-tight text-slate-900 dark:text-white sm:text-4xl">0</p>
+        <p class="mt-1 text-[13px] font-bold leading-snug text-slate-800 dark:text-slate-100 sm:text-sm">SOS Emergencies</p>
+        <p class="mt-0.5 hidden text-[11px] font-medium text-slate-600 sm:block dark:text-slate-400">Emergency button presses</p>
+      </button>
+
+      <button type="button" data-kpi-filter="anti" class="group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-amber-300 hover:shadow-xl hover:shadow-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/60 dark:border-white/10 dark:bg-slate-900/60 dark:shadow-black/20 dark:hover:border-amber-400/40 sm:p-5">
+        <div class="flex items-start justify-between gap-2">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/20">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
+              <path d="M12 3 4.5 6v5.5c0 4.5 3 7.8 7.5 9.5 4.5-1.7 7.5-5 7.5-9.5V6L12 3Z" />
+              <path d="M12 8v4M12 15.5h.01" />
+            </svg>
+          </span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 translate-y-0.5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-amber-400 dark:text-slate-600" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </div>
+        <p id="kpiAntiValue" class="mt-4 text-3xl font-black tabular-nums tracking-tight text-slate-900 dark:text-white sm:text-4xl">0</p>
+        <p class="mt-1 text-[13px] font-bold leading-snug text-slate-800 dark:text-slate-100 sm:text-sm">Anti-Bullying Snatch Alerts</p>
+        <p class="mt-0.5 hidden text-[11px] font-medium text-slate-600 sm:block dark:text-slate-400">Snatch &amp; safety incidents</p>
+      </button>
+    </section>
+
+        <!-- Latest scene spotlight -->
+    <section aria-labelledby="spotlightHeading" class="mt-6 sm:mt-8">
+      <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 id="spotlightHeading" class="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-xl">Latest Scene Capture</h2>
+          <p class="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-400">Most recent visual analysis streamed from the glasses</p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-50/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-300">
+          <span class="pulse-dot h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+          Auto-refresh · 2s
+        </span>
+      </div>
+      <div id="spotlightContent"></div>
+    </section>
+
+    <!-- Live activity feed -->
+    <section id="feedSection" aria-labelledby="feedHeading" class="mt-8 scroll-mt-24 sm:mt-10">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="feedHeading" class="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-xl">Live Activity Feed</h2>
+          <p id="feedCountText" class="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-400" aria-live="polite">Waiting for events…</p>
+        </div>
+        <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/70 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3" aria-hidden="true">
+            <path d="M12 5v14M6 13l6 6 6-6" />
+          </svg>
+          Newest first
+        </span>
+      </div>
+
+      <div class="mt-4 flex gap-2 overflow-x-auto pb-1 no-scrollbar" role="tablist" aria-label="Filter activity feed">
+        <button type="button" class="filter-tab" data-filter="all" role="tab" aria-selected="true">
+          All Events
+          <span class="tab-count" data-count="all">0</span>
+        </button>
+        <button type="button" class="filter-tab" data-filter="scenes" role="tab" aria-selected="false">
+          Scenes Only
+          <span class="tab-count" data-count="scenes">0</span>
+        </button>
+        <button type="button" class="filter-tab" data-filter="sos" role="tab" aria-selected="false">
+          SOS Alerts
+          <span class="tab-count" data-count="sos">0</span>
+        </button>
+        <button type="button" class="filter-tab" data-filter="anti" role="tab" aria-selected="false">
+          Anti-Bullying Alerts
+          <span class="tab-count" data-count="anti">0</span>
+        </button>
+      </div>
+
+      <div class="mt-3 flex items-center justify-between gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+        <p>Hover or tap a thumbnail to inspect the full capture</p>
+        <p class="hidden sm:block">Firebase Realtime Database</p>
+      </div>
+
+      <div id="feedGrid" class="mt-3 grid gap-4 lg:grid-cols-2"></div>
+
+      <div id="feedEmpty" class="mt-3 hidden rounded-3xl border border-dashed border-slate-300 bg-white/60 px-6 py-14 text-center shadow-sm dark:border-white/15 dark:bg-slate-900/40">
+        <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-slate-400 dark:ring-white/10">
+          <span id="feedEmptySpinner" class="hidden h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-sky-500 dark:border-white/20 dark:border-t-sky-400"></span>
+          <svg id="feedEmptyIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="h-6 w-6" aria-hidden="true">
+            <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+            <circle cx="12" cy="12" r="2.8" />
+          </svg>
+        </div>
+        <h3 id="feedEmptyTitle" class="mt-4 text-base font-extrabold text-slate-800 dark:text-slate-100">Connecting to the cloud</h3>
+        <p id="feedEmptyText" class="mx-auto mt-1 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-400">Fetching the latest telemetry from your smart glasses…</p>
+        <button id="feedEmptyAction" type="button" class="mt-5 hidden rounded-xl bg-sky-700 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-sky-700/25 transition hover:bg-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400">Retry now</button>
+      </div>
+    </section>
+
+    <footer class="mt-12 border-t border-slate-200/80 pt-6 text-xs text-slate-600 dark:border-white/10 dark:text-slate-400">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="font-semibold">Smart Assistive Glasses <span class="mx-1 text-slate-300 dark:text-slate-600">·</span> Capstone Project</p>
+        <p id="footerSync" class="font-mono text-[11px]">Waiting for first sync…</p>
+      </div>
+      <p class="mt-2 text-[11px] text-slate-600 dark:text-slate-400">Live telemetry streamed securely from Firebase Realtime Database. Images are processed on-device and displayed in your browser only.</p>
+    </footer>
+  </main>
+
+  <!-- Full-screen image lightbox -->
+  <div id="lightbox" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/90 p-3 backdrop-blur-md sm:p-6" role="dialog" aria-modal="true" aria-label="Full-screen image preview">
+    <button id="lightboxBackdrop" type="button" tabindex="-1" class="absolute inset-0 h-full w-full cursor-default" aria-label="Close image preview"></button>
+    <div class="animate-fade-in relative z-10 flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-slate-900 shadow-2xl shadow-black/60">
+      <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
+        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span id="lightboxBadge"></span>
+          <span id="lightboxTime" class="font-mono text-[11px] text-slate-400"></span>
+        </div>
+        <button id="lightboxClose" type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70" aria-label="Close image preview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black/40 p-2 sm:p-4">
+        <img id="lightboxImage" class="max-h-[70vh] w-auto max-w-full rounded-xl object-contain" alt="" />
+        <div id="lightboxNoImage" class="hidden flex-col items-center gap-2 py-16 text-slate-400">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="h-10 w-10" aria-hidden="true">
+            <path d="m2 2 20 20M10.5 5.7A9.8 9.8 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-2.2 2.9M6.3 6.7A16 16 0 0 0 2.5 12S6 18.5 12 18.5a9.7 9.7 0 0 0 3.6-.7" />
+          </svg>
+          <p class="text-sm font-semibold">Image unavailable</p>
+        </div>
+      </div>
+      <div class="border-t border-white/10 px-4 py-4 sm:px-5">
+        <p class="text-[10px] font-extrabold uppercase tracking-[0.18em] text-slate-400">Capture description</p>
+        <p id="lightboxDesc" dir="auto" class="mt-1.5 max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-200"></p>
+      </div>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="fixed inset-x-4 bottom-4 z-50 rounded-2xl border border-amber-400/40 bg-amber-950/95 px-4 py-3 text-center text-sm font-semibold text-amber-100 shadow-2xl">
+      JavaScript is required to stream live telemetry from Firebase.
+    </div>
+  </noscript>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------------------------------------------------------------------
+      // Configuration
+      // ---------------------------------------------------------------------
+      const FIREBASE_URL = 'https://smart-glasses-daf34-default-rtdb.firebaseio.com/logs.json';
+      const POLL_INTERVAL_MS = 2000;
+      const REQUEST_TIMEOUT_MS = 9000;
+      const THEME_KEY = 'sag-theme';
+      const VALID_TYPES = new Set(['SCENE', 'SOS_BUTTON', 'ANTI_BULLYING']);
+
+      const FILTERS = {
+        all: function () { return true; },
+        scenes: function (record) { return record.type === 'SCENE'; },
+        sos: function (record) { return record.type === 'SOS_BUTTON'; },
+        anti: function (record) { return record.type === 'ANTI_BULLYING'; }
+      };
+
+      const BADGE_BASE = 'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase leading-tight tracking-[0.07em] ring-1 ring-inset';
+
+      const TYPE_META = {
+        SCENE: {
+          label: '👁️ SCENE ANALYSIS',
+          badge: 'bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/25',
+          pulse: '',
+          card: 'border-slate-200/90 bg-white shadow-sm hover:border-sky-300/80 hover:shadow-lg hover:shadow-sky-500/5 dark:border-white/10 dark:bg-slate-900/60 dark:hover:border-sky-400/30'
+        },
+        SOS_BUTTON: {
+          label: '🚨 SOS EMERGENCY',
+          badge: 'bg-red-500/15 text-red-700 ring-red-500/25 dark:bg-red-500/15 dark:text-red-300 dark:ring-red-400/30',
+          pulse: 'badge-pulse-red',
+          card: 'border-red-300/80 border-l-4 border-l-red-500/80 bg-gradient-to-br from-red-50 to-white shadow-sm shadow-red-500/5 dark:border-red-500/30 dark:border-l-red-400/70 dark:from-red-950/40 dark:to-slate-900/60'
+        },
+        ANTI_BULLYING: {
+          label: '⚠️ SNATCH / ANTI-BULLYING ALERT',
+          badge: 'bg-amber-500/15 text-amber-800 ring-amber-500/30 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/30',
+          pulse: 'badge-pulse-amber',
+          card: 'border-amber-300/80 border-l-4 border-l-amber-500/80 bg-gradient-to-br from-amber-50 to-white shadow-sm shadow-amber-500/5 dark:border-amber-500/30 dark:border-l-amber-400/70 dark:from-amber-950/30 dark:to-slate-900/60'
+        }
+      };
+
+      // ---------------------------------------------------------------------
+      // Application state
+      // ---------------------------------------------------------------------
+      const state = {
+        records: [],
+        filter: 'all',
+        signature: null,
+        connection: null,
+        lastSync: null,
+        latestSceneKey: null,
+        latestSceneSig: null,
+        feedNodes: new Map(),
+        emptyAction: null,
+        lightboxRecord: null,
+        lastFocused: null
+      };
+
+      let pollTimer = null;
+      let inFlight = false;
+      const activeNumberFrames = new WeakMap();
+
+      // ---------------------------------------------------------------------
+      // DOM references
+      // ---------------------------------------------------------------------
+      function $(id) { return document.getElementById(id); }
+
+      const ui = {
+        statusPill: $('statusPill'),
+        statusPing: $('statusPing'),
+        statusDot: $('statusDot'),
+        statusText: $('statusText'),
+        themeToggle: $('themeToggle'),
+        offlineBanner: $('offlineBanner'),
+        offlineBannerText: $('offlineBannerText'),
+        offlineRetry: $('offlineRetry'),
+        lastSyncText: $('lastSyncText'),
+        footerSync: $('footerSync'),
+        kpiTotal: $('kpiTotalValue'),
+        kpiScenes: $('kpiScenesValue'),
+        kpiSos: $('kpiSosValue'),
+        kpiAnti: $('kpiAntiValue'),
+        spotlightContent: $('spotlightContent'),
+        feedGrid: $('feedGrid'),
+        feedEmpty: $('feedEmpty'),
+        feedEmptySpinner: $('feedEmptySpinner'),
+        feedEmptyIcon: $('feedEmptyIcon'),
+        feedEmptyTitle: $('feedEmptyTitle'),
+        feedEmptyText: $('feedEmptyText'),
+        feedEmptyAction: $('feedEmptyAction'),
+        feedCountText: $('feedCountText'),
+        feedSection: $('feedSection'),
+        tabButtons: Array.from(document.querySelectorAll('[data-filter]')),
+        countEls: Array.from(document.querySelectorAll('[data-count]')),
+        kpiButtons: Array.from(document.querySelectorAll('[data-kpi-filter]')),
+        lightbox: $('lightbox'),
+        lightboxBackdrop: $('lightboxBackdrop'),
+        lightboxClose: $('lightboxClose'),
+        lightboxBadge: $('lightboxBadge'),
+        lightboxTime: $('lightboxTime'),
+        lightboxDesc: $('lightboxDesc'),
+        lightboxImage: $('lightboxImage'),
+        lightboxNoImage: $('lightboxNoImage')
+      };
+
+      // ---------------------------------------------------------------------
+      // Small helpers
+      // ---------------------------------------------------------------------
+      function h(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+      }
+
+      function setTextIfChanged(node, text) {
+        if (node && node.textContent !== text) node.textContent = text;
+      }
+
+      function prefersReducedMotion() {
+        return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      }
+
+      function pad(value) {
+        return value < 10 ? '0' + value : String(value);
+      }
+
+      function clockTime(date) {
+        return pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+      }
+
+      function hashString(value) {
+        let hash = 2166136261;
+        for (let i = 0; i < value.length; i += 1) {
+          hash ^= value.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+        return (hash >>> 0).toString(36);
+      }
+
+      function timestampToMs(value) {
+        if (!value) return 0;
+        const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(value);
+        if (match) {
+          const ms = new Date(
+            Number(match[1]),
+            Number(match[2]) - 1,
+            Number(match[3]),
+            Number(match[4]),
+            Number(match[5]),
+            Number(match[6] || 0)
+          ).getTime();
+          return Number.isFinite(ms) ? ms : 0;
+        }
+        const parsed = Date.parse(value);
+        return Number.isFinite(parsed) ? parsed : 0;
+      }
+
+      // Firebase push IDs begin with an 8-character base36 timestamp.
+      function timeFromKey(key) {
+        if (typeof key !== 'string' || key.length < 9) return 0;
+        const body = key.charAt(0) === '-' ? key.slice(1) : key;
+        if (!/^[0-9a-zA-Z]{8}/.test(body)) return 0;
+        const ms = parseInt(body.slice(0, 8), 36);
+        return Number.isFinite(ms) && ms > 978307200000 && ms < 4102444800000 ? ms : 0;
+      }
+
+      // Accept raw JPEG base64 from the glasses, and tolerate a full data URI.
+      function normalizeImage(value) {
+        if (typeof value !== 'string') return '';
+        const trimmed = value.trim();
+        if (!trimmed) return '';
+        if (trimmed.slice(0, 11).toLowerCase() === 'data:image/') {
+          return /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(trimmed) ? trimmed : '';
+        }
+        const compact = trimmed.replace(/\s+/g, '');
+        if (compact.length < 16) return '';
+        if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) return '';
+        return 'data:image/jpeg;base64,' + compact;
+      }
+
+      function normalizeRecords(raw) {
+        if (!raw || typeof raw !== 'object') return [];
+
+        const entries = Array.isArray(raw)
+          ? raw.map(function (value, index) { return [String(index), value]; })
+          : Object.entries(raw);
+
+        const records = [];
+
+        for (let i = 0; i < entries.length; i += 1) {
+          const key = entries[i][0];
+          const value = entries[i][1];
+          if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+
+          const type = typeof value.type === 'string' ? value.type.trim().toUpperCase() : '';
+          if (!VALID_TYPES.has(type)) continue;
+
+          const description = typeof value.description === 'string' ? value.description : '';
+          const timestamp = typeof value.timestamp === 'string' ? value.timestamp.trim() : '';
+          const image = normalizeImage(value.image_base64);
+          const time = timestampToMs(timestamp) || timeFromKey(key);
+          const imageSignature = image ? image.length + ':' + hashString(image) : '0';
+
+          records.push({
+            key: key,
+            type: type,
+            description: description,
+            timestamp: timestamp,
+            image: image,
+            time: time,
+            sig: type + '\u0001' + timestamp + '\u0001' + description + '\u0001' + imageSignature
+          });
+        }
+
+        records.sort(function (a, b) {
+          if (b.time !== a.time) return b.time - a.time;
+          return String(b.key).localeCompare(String(a.key));
+        });
+
+        return records;
+      }
+
+      // Serialized digest used to decide whether the DOM needs to change at all.
+      function buildSignature(records) {
+        return records.map(function (record) {
+          return record.key + '\u0001' + record.sig;
+        }).join('\u0002');
+      }
+
+      // ---------------------------------------------------------------------
+      // Firebase polling (safe against slow networks, overlaps and errors)
+      // ---------------------------------------------------------------------
+      function scheduleNextPoll() {
+        if (pollTimer) window.clearTimeout(pollTimer);
+        pollTimer = null;
+        if (document.hidden) return;
+        pollTimer = window.setTimeout(function () {
+          pollTimer = null;
+          poll();
+        }, POLL_INTERVAL_MS);
+      }
+
+      function pollNow() {
+        if (pollTimer) {
+          window.clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+        poll({ force: true });
+      }
+
+      async function poll(options) {
+        const force = Boolean(options && options.force);
+        if (inFlight) return;
+        if (document.hidden && !force) {
+          scheduleNextPoll();
+          return;
+        }
+
+        inFlight = true;
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(function () { controller.abort(); }, REQUEST_TIMEOUT_MS);
+
+        try {
+          const response = await fetch(FIREBASE_URL, {
+            method: 'GET',
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+            signal: controller.signal
+          });
+
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+
+          const raw = await response.json();
+          if (raw && typeof raw === 'object' && !Array.isArray(raw) && typeof raw.error === 'string') {
+            throw new Error(raw.error);
+          }
+
+          setConnection('live');
+          applySnapshot(raw);
+        } catch (error) {
+          setConnection('error');
+        } finally {
+          window.clearTimeout(timeoutId);
+          inFlight = false;
+          scheduleNextPoll();
+        }
+      }
+
+      function applySnapshot(raw) {
+        const records = normalizeRecords(raw);
+        const signature = buildSignature(records);
+        const now = new Date();
+
+        state.lastSync = now;
+        updateSyncLabels();
+
+        // Nothing changed: leave every DOM node (and every image) untouched.
+        if (signature === state.signature) return;
+
+        state.signature = signature;
+        state.records = records;
+
+        renderStats();
+        renderSpotlight();
+        renderFeed();
+      }
+
+      function updateSyncLabels() {
+        if (!state.lastSync) {
+          setTextIfChanged(ui.lastSyncText, 'Waiting for first sync…');
+          setTextIfChanged(ui.footerSync, 'Waiting for first sync…');
+          return;
+        }
+        const time = clockTime(state.lastSync);
+        setTextIfChanged(ui.lastSyncText, 'Last sync ' + time);
+        setTextIfChanged(ui.footerSync, 'Last sync · ' + time);
+      }
+
+      // ---------------------------------------------------------------------
+      // Connection pill + offline banner
+      // ---------------------------------------------------------------------
+      const STATUS_STYLES = {
+        connecting: {
+          pill: 'border-amber-500/30 bg-amber-50/90 text-amber-700 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-300',
+          dot: 'bg-amber-500',
+          ping: 'bg-amber-400',
+          text: 'Connecting…',
+          title: 'Connecting to Firebase Realtime Database…'
+        },
+        live: {
+          pill: 'border-emerald-500/30 bg-emerald-50/90 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-300',
+          dot: 'bg-emerald-500',
+          ping: 'bg-emerald-400',
+          text: 'Live Connected',
+          title: 'Connected to Firebase Realtime Database'
+        },
+        error: {
+          pill: 'border-red-500/30 bg-red-50/90 text-red-700 dark:border-red-400/20 dark:bg-red-500/10 dark:text-red-300',
+          dot: 'bg-red-500',
+          ping: 'bg-red-400',
+          text: 'Disconnected',
+          title: 'Unable to reach Firebase — retrying automatically'
+        }
+      };
+
+      function setConnection(status) {
+        if (state.connection === status) return;
+
+        state.connection = status;
+        const style = STATUS_STYLES[status];
+
+        ui.statusPill.className = 'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-sm transition-colors duration-300 ' + style.pill;
+        ui.statusText.textContent = style.text;
+        ui.statusPill.title = style.title;
+        ui.statusPing.className = 'absolute inline-flex h-full w-full rounded-full opacity-75 ' + style.ping + (status === 'error' ? ' hidden' : ' animate-ping');
+        ui.statusDot.className = 'relative inline-flex h-2.5 w-2.5 rounded-full ' + style.dot + (status === 'error' ? '' : ' pulse-dot');
+
+        const isError = status === 'error';
+        ui.offlineBanner.classList.toggle('hidden', !isError);
+        ui.offlineBanner.classList.toggle('flex', isError);
+
+        if (isError) {
+          const hasData = state.records.length > 0;
+          setTextIfChanged(
+            ui.offlineBannerText,
+            hasData
+              ? 'Showing the last successful sync. The dashboard retries automatically every 2 seconds.'
+              : 'Waiting to reconnect. The dashboard retries automatically every 2 seconds.'
+          );
+        }
+
+        // The empty-state copy depends on connection status.
+        if (state.records.length === 0) renderFeed();
+      }
+
+      // ---------------------------------------------------------------------
+      // Animated KPI counters + tab counts
+      // ---------------------------------------------------------------------
+      function animateNumber(node, target) {
+        if (!node) return;
+
+        if (activeNumberFrames.has(node)) {
+          window.cancelAnimationFrame(activeNumberFrames.get(node));
+          activeNumberFrames.delete(node);
+        }
+
+        if (prefersReducedMotion()) {
+          node.textContent = target.toLocaleString();
+          return;
+        }
+
+        const from = Number(String(node.textContent || '0').replace(/[^\d]/g, '')) || 0;
+        const duration = 650;
+        const start = performance.now();
+
+        function step(now) {
+          const progress = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          node.textContent = Math.round(from + (target - from) * eased).toLocaleString();
+          if (progress < 1) {
+            activeNumberFrames.set(node, window.requestAnimationFrame(step));
+          } else {
+            activeNumberFrames.delete(node);
+            node.textContent = target.toLocaleString();
+          }
+        }
+
+        activeNumberFrames.set(node, window.requestAnimationFrame(step));
+      }
+
+      function renderStats() {
+        let scenes = 0;
+        let sos = 0;
+        let anti = 0;
+
+        for (let i = 0; i < state.records.length; i += 1) {
+          const type = state.records[i].type;
+          if (type === 'SCENE') scenes += 1;
+          else if (type === 'SOS_BUTTON') sos += 1;
+          else if (type === 'ANTI_BULLYING') anti += 1;
+        }
+
+        const counts = {
+          all: state.records.length,
+          scenes: scenes,
+          sos: sos,
+          anti: anti
+        };
+
+        animateNumber(ui.kpiTotal, counts.all);
+        animateNumber(ui.kpiScenes, counts.scenes);
+        animateNumber(ui.kpiSos, counts.sos);
+        animateNumber(ui.kpiAnti, counts.anti);
+
+        for (let i = 0; i < ui.countEls.length; i += 1) {
+          const el = ui.countEls[i];
+          const value = counts[el.dataset.count];
+          setTextIfChanged(el, String(typeof value === 'number' ? value : 0));
+        }
+      }
+
+      // ---------------------------------------------------------------------
+      // Shared UI fragments
+      // ---------------------------------------------------------------------
+      function iconSvg(paths, className) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.8');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('class', className || 'h-4 w-4');
+        svg.innerHTML = paths;
+        return svg;
+      }
+
+      function iconCamera(className) {
+        return iconSvg('<path d="M14.5 4h-5L8 6.5H5a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-3L14.5 4Z"/><circle cx="12" cy="13" r="3.2"/>', className);
+      }
+
+      function iconExpand(className) {
+        return iconSvg('<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>', className);
+      }
+
+      function createBadge(type) {
+        const meta = TYPE_META[type] || TYPE_META.SCENE;
+        return h('span', BADGE_BASE + ' ' + meta.badge + (meta.pulse ? ' ' + meta.pulse : ''), meta.label);
+      }
+
+      function createTimestamp(record, toneClasses) {
+        const time = h('time', 'font-mono text-[10px] tracking-tight sm:text-[11px] ' + (toneClasses || 'text-slate-600 dark:text-slate-400'), record.timestamp || 'No timestamp');
+        time.title = record.timestamp || 'No timestamp';
+        if (record.time) {
+          try {
+            time.dateTime = new Date(record.time).toISOString();
+          } catch (error) {
+            // Ignore malformed timestamps; the raw label is still shown.
+          }
+        }
+        return time;
+      }
+
+      function createImageFallback(label, compact) {
+        const fallback = h('div', 'flex h-full w-full flex-col items-center justify-center gap-1.5 ' + (compact ? 'p-1' : 'p-4') + ' text-slate-600 dark:text-slate-400');
+        fallback.appendChild(iconCamera(compact ? 'h-5 w-5' : 'h-8 w-8'));
+        fallback.appendChild(h('span', compact ? 'text-[9px] font-bold uppercase tracking-wider' : 'text-xs font-semibold', label));
+        return fallback;
+      }
+
+      function createThumb(record, sizeClasses) {
+        const size = sizeClasses || 'h-24 w-24 sm:h-28 sm:w-28';
+        const base = size + ' relative shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm dark:border-white/10 dark:bg-slate-800';
+
+        if (!record.image) {
+          const placeholder = h('div', base + ' flex items-center justify-center');
+          placeholder.appendChild(iconCamera('h-6 w-6 text-slate-600 dark:text-slate-400'));
+          placeholder.appendChild(h('span', 'sr-only', 'No image available'));
+          return placeholder;
+        }
+
+        const button = h('button', base + ' group cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Open full image from ' + (record.timestamp || 'this capture'));
+
+        const image = h('img', 'h-full w-full object-cover transition duration-500 group-hover:scale-105');
+        image.src = record.image;
+        image.alt = record.description ? record.description.slice(0, 140) : 'Smart glasses capture';
+        image.loading = 'lazy';
+        image.decoding = 'async';
+
+        const tint = h('span', 'pointer-events-none absolute inset-0 bg-slate-950/0 transition group-hover:bg-slate-950/25');
+        const zoom = h('span', 'pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition group-hover:opacity-100');
+        zoom.appendChild(iconExpand('h-5 w-5 text-white drop-shadow-md'));
+
+        image.addEventListener('error', function () {
+          image.remove();
+          tint.remove();
+          zoom.remove();
+          button.disabled = true;
+          button.classList.remove('cursor-zoom-in');
+          button.classList.add('flex', 'items-center', 'justify-center', 'cursor-default');
+          button.removeAttribute('aria-label');
+          button.appendChild(createImageFallback('No image', true));
+        });
+
+        button.addEventListener('click', function () { openLightbox(record); });
+        button.append(image, tint, zoom);
+        return button;
+      }
+
+      // ---------------------------------------------------------------------
+      // Latest scene spotlight
+      // ---------------------------------------------------------------------
+      function renderSpotlight() {
+        let latestScene = null;
+        for (let i = 0; i < state.records.length; i += 1) {
+          if (state.records[i].type === 'SCENE') {
+            latestScene = state.records[i];
+            break;
+          }
+        }
+
+        if (!latestScene) {
+          if (state.latestSceneKey === '__empty__') return;
+          state.latestSceneKey = '__empty__';
+          state.latestSceneSig = 'empty';
+          ui.spotlightContent.replaceChildren(createSpotlightEmpty());
+          return;
+        }
+
+        if (latestScene.key === state.latestSceneKey && latestScene.sig === state.latestSceneSig) return;
+
+        state.latestSceneKey = latestScene.key;
+        state.latestSceneSig = latestScene.sig;
+        ui.spotlightContent.replaceChildren(createSpotlightCard(latestScene));
+      }
+
+      function createSpotlightEmpty() {
+        const card = h('div', 'rounded-3xl border border-dashed border-slate-300 bg-white/60 px-6 py-12 text-center shadow-sm dark:border-white/15 dark:bg-slate-900/40 sm:py-16');
+        const iconWrap = h('div', 'mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-500 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/20');
+        iconWrap.appendChild(iconCamera('h-8 w-8'));
+        card.appendChild(iconWrap);
+        card.appendChild(h('h3', 'mt-4 text-base font-extrabold text-slate-800 dark:text-slate-100', 'Awaiting the first scene capture'));
+        card.appendChild(h('p', 'mx-auto mt-1 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-400', 'As soon as the glasses upload a SCENE analysis, its image and description will be featured here automatically.'));
+        return card;
+      }
+
+      function createSpotlightCard(scene) {
+        const card = h('div', 'overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/5 transition-colors dark:border-white/10 dark:bg-slate-900/60 dark:shadow-black/30');
+        const grid = h('div', 'grid lg:grid-cols-[1.15fr_1fr]');
+
+        const media = h('div', 'relative min-h-[250px] overflow-hidden bg-slate-200 dark:bg-slate-950 sm:min-h-[340px] lg:min-h-[430px]');
+
+        const fallback = createImageFallback('Scene image unavailable', false);
+        fallback.className = 'absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-400';
+        fallback.querySelector('span').className = 'text-xs font-semibold';
+
+        if (scene.image) {
+          fallback.classList.add('hidden');
+
+          const openButton = h('button', 'group absolute inset-0 block h-full w-full cursor-zoom-in overflow-hidden text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-sky-400/70');
+          openButton.type = 'button';
+
+          const image = h('img', 'h-full w-full object-cover transition duration-700 group-hover:scale-[1.02]');
+          image.src = scene.image;
+          image.alt = scene.description ? scene.description.slice(0, 180) : 'Latest smart glasses scene capture';
+          image.loading = 'eager';
+          image.decoding = 'async';
+
+          const gradient = h('span', 'pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/10 to-slate-950/20');
+
+          const topBadgeRow = h('span', 'pointer-events-none absolute left-4 top-4 flex items-center gap-2');
+          const liveBadge = h('span', 'inline-flex items-center gap-1.5 rounded-full bg-slate-950/60 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-white ring-1 ring-inset ring-white/20 backdrop-blur-md');
+          const liveDot = h('span', 'pulse-dot h-1.5 w-1.5 rounded-full bg-emerald-400');
+          liveDot.setAttribute('aria-hidden', 'true');
+          liveBadge.append(liveDot, document.createTextNode('Latest Scene'));
+          topBadgeRow.appendChild(liveBadge);
+
+          const bottomRow = h('span', 'pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-4 sm:p-5');
+          const timeChip = h('span', 'inline-flex items-center gap-2 rounded-full bg-slate-950/65 px-3 py-1.5 font-mono text-[11px] font-semibold text-white ring-1 ring-inset ring-white/20 backdrop-blur-md');
+          timeChip.appendChild(iconSvg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'h-3.5 w-3.5'));
+          timeChip.appendChild(document.createTextNode(scene.timestamp || 'No timestamp'));
+          const expandChip = h('span', 'inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white ring-1 ring-inset ring-white/20 backdrop-blur-md transition group-hover:bg-white/25');
+          expandChip.appendChild(iconExpand('h-3.5 w-3.5'));
+          expandChip.appendChild(document.createTextNode('Click to expand'));
+          bottomRow.append(timeChip, expandChip, h('span', 'sr-only', 'Open full-screen image preview'));
+
+          image.addEventListener('error', function () {
+            openButton.classList.add('hidden');
+            fallback.classList.remove('hidden');
+          });
+
+          openButton.append(image, gradient, topBadgeRow, bottomRow);
+          openButton.addEventListener('click', function () { openLightbox(scene); });
+          media.appendChild(openButton);
+        }
+
+        media.appendChild(fallback);
+
+        const content = h('div', 'flex flex-col p-6 sm:p-8');
+        const badgeRow = h('div', 'flex flex-wrap items-center gap-2');
+        badgeRow.appendChild(createBadge('SCENE'));
+        badgeRow.appendChild(h('span', 'rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-white/5 dark:text-slate-400 dark:ring-white/10', 'Newest capture'));
+        content.appendChild(badgeRow);
+
+        const description = h('p', 'mt-4 whitespace-pre-wrap break-words text-lg font-semibold leading-relaxed text-slate-800 dark:text-slate-100', scene.description || 'No description provided.');
+        description.dir = 'auto';
+        content.appendChild(description);
+
+        const details = h('dl', 'mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2 dark:border-white/10 dark:bg-white/5');
+        const captured = h('div');
+        captured.appendChild(h('dt', 'text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-600 dark:text-slate-400', 'Captured'));
+        captured.appendChild(h('dd', 'mt-1 break-words font-mono text-xs font-semibold text-slate-700 dark:text-slate-200', scene.timestamp || 'Unknown'));
+        details.appendChild(captured);
+
+        const record = h('div');
+        record.appendChild(h('dt', 'text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-600 dark:text-slate-400', 'Record ID'));
+        record.appendChild(h('dd', 'mt-1 truncate font-mono text-xs font-semibold text-slate-700 dark:text-slate-200', scene.key));
+        details.appendChild(record);
+        content.appendChild(details);
+
+        const actions = h('div', 'mt-auto flex flex-wrap items-center gap-3 pt-6');
+        const openFull = h(
+          'button',
+          scene.image
+            ? 'inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-sky-700/25 transition hover:-translate-y-0.5 hover:bg-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400'
+            : 'inline-flex cursor-not-allowed items-center gap-2 rounded-xl bg-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 dark:bg-white/5 dark:text-slate-400',
+          scene.image ? 'View full capture' : 'No image attached'
+        );
+        openFull.type = 'button';
+        openFull.disabled = !scene.image;
+        openFull.appendChild(iconExpand('h-4 w-4'));
+        if (scene.image) {
+          openFull.addEventListener('click', function () { openLightbox(scene); });
+        }
+        actions.appendChild(openFull);
+        if (scene.image) {
+          actions.appendChild(h('span', 'text-[11px] font-medium text-slate-600 dark:text-slate-400', 'High-resolution preview'));
+        }
+        content.appendChild(actions);
+
+        grid.append(media, content);
+        card.appendChild(grid);
+        return card;
+      }
+
+      // ---------------------------------------------------------------------
+      // Live activity feed with keyed node reuse (no image flicker)
+      // ---------------------------------------------------------------------
+      function renderFeed() {
+        const predicate = FILTERS[state.filter] || FILTERS.all;
+        const items = state.records.filter(predicate);
+        const desiredCards = [];
+
+        for (let i = 0; i < items.length; i += 1) {
+          const record = items[i];
+          let entry = state.feedNodes.get(record.key);
+
+          if (!entry || entry.sig !== record.sig) {
+            const card = createFeedCard(record);
+            card.classList.add('card-enter');
+            card.addEventListener('animationend', function () {
+              card.classList.remove('card-enter');
+            }, { once: true });
+            entry = { el: card, sig: record.sig };
+            state.feedNodes.set(record.key, entry);
+          }
+
+          desiredCards.push(entry.el);
+        }
+
+        // Drop cached cards for records that no longer exist in Firebase.
+        const currentKeys = new Set(state.records.map(function (record) { return record.key; }));
+        state.feedNodes.forEach(function (entry, key) {
+          if (!currentKeys.has(key)) state.feedNodes.delete(key);
+        });
+
+        // Keyed reconciliation: remove stale nodes, then move only what changed.
+        // Existing cards (and their already-decoded images) are never detached.
+        const desiredSet = new Set(desiredCards);
+        Array.from(ui.feedGrid.children).forEach(function (child) {
+          if (!desiredSet.has(child)) child.remove();
+        });
+
+        let reference = ui.feedGrid.firstElementChild;
+        for (let i = 0; i < desiredCards.length; i += 1) {
+          const card = desiredCards[i];
+          if (card === reference) {
+            reference = reference.nextElementSibling;
+          } else {
+            ui.feedGrid.insertBefore(card, reference);
+          }
+        }
+
+        const count = items.length;
+        const noun = count === 1 ? 'event' : 'events';
+        const countLabel = count === state.records.length
+          ? count + ' ' + noun + ' · streaming live'
+          : count + ' of ' + state.records.length + ' events';
+        setTextIfChanged(ui.feedCountText, countLabel);
+
+        if (count === 0) {
+          showEmptyState();
+        } else {
+          ui.feedEmpty.classList.add('hidden');
+          ui.feedEmpty.classList.remove('block');
+        }
+      }
+
+      function showEmptyState() {
+        ui.feedEmpty.classList.remove('hidden');
+        ui.feedEmpty.classList.add('block');
+        ui.feedEmptyAction.classList.add('hidden');
+        ui.feedEmptyAction.classList.remove('inline-flex');
+        state.emptyAction = null;
+
+        const hasRecords = state.records.length > 0;
+
+        if (hasRecords) {
+          const filterNames = {
+            all: 'events',
+            scenes: 'scene analyses',
+            sos: 'SOS emergencies',
+            anti: 'anti-bullying alerts'
+          };
+          ui.feedEmptySpinner.classList.add('hidden');
+          ui.feedEmptyIcon.classList.remove('hidden');
+          setTextIfChanged(ui.feedEmptyTitle, 'No matching events');
+          setTextIfChanged(ui.feedEmptyText, 'There are no ' + (filterNames[state.filter] || 'events') + ' in the current feed. Try another filter.');
+          ui.feedEmptyAction.textContent = 'Show all events';
+          ui.feedEmptyAction.classList.remove('hidden');
+          ui.feedEmptyAction.classList.add('inline-flex');
+          state.emptyAction = 'reset';
+          return;
+        }
+
+        if (state.connection === 'error') {
+          ui.feedEmptySpinner.classList.add('hidden');
+          ui.feedEmptyIcon.classList.remove('hidden');
+          setTextIfChanged(ui.feedEmptyTitle, 'Unable to reach Firebase');
+          setTextIfChanged(ui.feedEmptyText, 'The dashboard will keep retrying automatically. Check the network connection on this device or the Firebase rules.');
+          ui.feedEmptyAction.textContent = 'Retry now';
+          ui.feedEmptyAction.classList.remove('hidden');
+          ui.feedEmptyAction.classList.add('inline-flex');
+          state.emptyAction = 'retry';
+          return;
+        }
+
+        if (state.connection === 'live') {
+          ui.feedEmptySpinner.classList.add('hidden');
+          ui.feedEmptyIcon.classList.remove('hidden');
+          setTextIfChanged(ui.feedEmptyTitle, 'Listening for the glasses');
+          setTextIfChanged(ui.feedEmptyText, 'Connected to Firebase. New scene analyses and safety alerts will appear here the moment they are uploaded.');
+          return;
+        }
+
+        ui.feedEmptySpinner.classList.remove('hidden');
+        ui.feedEmptyIcon.classList.add('hidden');
+        setTextIfChanged(ui.feedEmptyTitle, 'Connecting to the cloud');
+        setTextIfChanged(ui.feedEmptyText, 'Fetching the latest telemetry from your smart glasses…');
+      }
+
+      function createFeedCard(record) {
+        return record.type === 'SCENE' ? createSceneCard(record) : createAlertCard(record);
+      }
+
+      function createSceneCard(record) {
+        const card = h('article', 'relative overflow-hidden rounded-2xl border transition duration-200 ' + TYPE_META.SCENE.card);
+        card.dataset.key = record.key;
+        card.dataset.type = record.type;
+
+        const row = h('div', 'flex gap-3.5 p-3.5 sm:gap-4 sm:p-4');
+        row.appendChild(createThumb(record));
+
+        const body = h('div', 'flex min-w-0 flex-1 flex-col');
+        const top = h('div', 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5');
+        top.appendChild(createBadge(record.type));
+        top.appendChild(createTimestamp(record));
+        body.appendChild(top);
+
+        const description = h('p', 'mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700 dark:text-slate-300', record.description || 'No description provided.');
+        description.dir = 'auto';
+        body.appendChild(description);
+
+        const footer = h('div', 'mt-auto flex flex-wrap items-center gap-1.5 pt-2.5 text-[11px] font-medium text-slate-600 dark:text-slate-400');
+        footer.appendChild(iconCamera('h-3.5 w-3.5'));
+        footer.appendChild(h('span', '', 'Scene analysis'));
+        footer.appendChild(h('span', '', '·'));
+        footer.appendChild(h('span', '', record.image ? 'Tap image to enlarge' : 'Image not attached'));
+        body.appendChild(footer);
+
+        row.appendChild(body);
+        card.appendChild(row);
+        return card;
+      }
+
+      function createAlertCard(record) {
+        const meta = TYPE_META[record.type];
+        const isSos = record.type === 'SOS_BUTTON';
+        const card = h('article', 'relative overflow-hidden rounded-2xl border transition duration-200 ' + meta.card);
+        card.dataset.key = record.key;
+        card.dataset.type = record.type;
+
+        const row = h('div', 'flex gap-3.5 p-4 sm:gap-4 sm:p-5');
+
+        const iconWrap = h(
+          'div',
+          'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl ring-1 ring-inset ' +
+            (isSos
+              ? 'bg-red-500/10 ring-red-500/20 dark:bg-red-500/15 dark:ring-red-400/25'
+              : 'bg-amber-500/10 ring-amber-500/20 dark:bg-amber-400/15 dark:ring-amber-400/25'),
+          isSos ? '🚨' : '⚠️'
+        );
+        iconWrap.setAttribute('aria-hidden', 'true');
+        row.appendChild(iconWrap);
+
+        const body = h('div', 'flex min-w-0 flex-1 flex-col');
+        const top = h('div', 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5');
+        top.appendChild(createBadge(record.type));
+        top.appendChild(createTimestamp(record, isSos ? 'text-red-800 dark:text-red-300' : 'text-amber-800 dark:text-amber-300'));
+        body.appendChild(top);
+
+        const description = h(
+          'p',
+          'mt-2 whitespace-pre-wrap break-words text-sm font-medium leading-relaxed ' +
+            (isSos ? 'text-red-950 dark:text-red-50' : 'text-amber-950 dark:text-amber-50'),
+          record.description || 'No description provided.'
+        );
+        description.dir = 'auto';
+        body.appendChild(description);
+
+        const footer = h(
+          'div',
+          'mt-auto flex flex-wrap items-center gap-1.5 pt-2.5 text-[11px] font-semibold ' +
+            (isSos ? 'text-red-800 dark:text-red-300' : 'text-amber-800 dark:text-amber-300')
+        );
+        footer.appendChild(iconSvg(isSos ? '<path d="M12 3v1.5M4.9 5.9l1 1M19.1 5.9l-1 1M6 18v-5a6 6 0 0 1 12 0v5M4 18h16M4 21h16"/>' : '<path d="M12 3 4.5 6v5.5c0 4.5 3 7.8 7.5 9.5 4.5-1.7 7.5-5 7.5-9.5V6L12 3Z"/><path d="M12 8v4M12 15.5h.01"/>', 'h-3.5 w-3.5'));
+        footer.appendChild(h('span', '', isSos ? 'Emergency button pressed on the glasses' : 'Potential snatch or bullying incident detected'));
+        body.appendChild(footer);
+
+        row.appendChild(body);
+        if (record.image) row.appendChild(createThumb(record, 'h-16 w-16 sm:h-20 sm:w-20'));
+        card.appendChild(row);
+        return card;
+      }
+
+      // ---------------------------------------------------------------------
+      // Full-screen image lightbox
+      // ---------------------------------------------------------------------
+      function openLightbox(record) {
+        if (!record || !record.image) return;
+
+        state.lightboxRecord = record;
+        state.lastFocused = document.activeElement;
+
+        ui.lightboxBadge.replaceChildren(createBadge(record.type));
+        ui.lightboxTime.textContent = record.timestamp || 'No timestamp';
+        ui.lightboxDesc.textContent = record.description || 'No description provided.';
+        ui.lightboxDesc.dir = 'auto';
+
+        ui.lightboxNoImage.classList.add('hidden');
+        ui.lightboxNoImage.classList.remove('flex');
+
+        ui.lightboxImage.classList.remove('hidden');
+        ui.lightboxImage.alt = record.description
+          ? record.description.slice(0, 180)
+          : 'Smart glasses capture';
+        ui.lightboxImage.src = record.image;
+
+        document.body.classList.add('overflow-hidden');
+        ui.lightbox.classList.remove('hidden');
+        ui.lightbox.classList.add('flex');
+
+        window.setTimeout(function () {
+          ui.lightboxClose.focus({ preventScroll: true });
+        }, 30);
+      }
+
+      function closeLightbox() {
+        if (!state.lightboxRecord) return;
+
+        state.lightboxRecord = null;
+        ui.lightbox.classList.add('hidden');
+        ui.lightbox.classList.remove('flex');
+        ui.lightboxNoImage.classList.add('hidden');
+        ui.lightboxNoImage.classList.remove('flex');
+        ui.lightboxImage.classList.remove('hidden');
+        document.body.classList.remove('overflow-hidden');
+
+        if (state.lastFocused && document.contains(state.lastFocused)) {
+          state.lastFocused.focus({ preventScroll: true });
+        }
+        state.lastFocused = null;
+      }
+
+      ui.lightboxImage.addEventListener('error', function () {
+        ui.lightboxImage.classList.add('hidden');
+        ui.lightboxNoImage.classList.remove('hidden');
+        ui.lightboxNoImage.classList.add('flex');
+      });
+
+      ui.lightboxClose.addEventListener('click', closeLightbox);
+      ui.lightboxBackdrop.addEventListener('click', closeLightbox);
+
+      document.addEventListener('keydown', function (event) {
+        if (!state.lightboxRecord) return;
+
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeLightbox();
+        } else if (event.key === 'Tab') {
+          event.preventDefault();
+          ui.lightboxClose.focus();
+        }
+      });
+
+      // ---------------------------------------------------------------------
+      // Filters
+      // ---------------------------------------------------------------------
+      function setFilter(filter, options) {
+        if (!FILTERS[filter]) return;
+
+        state.filter = filter;
+
+        for (let i = 0; i < ui.tabButtons.length; i += 1) {
+          const tab = ui.tabButtons[i];
+          const active = tab.dataset.filter === filter;
+          tab.setAttribute('aria-selected', active ? 'true' : 'false');
+          tab.tabIndex = active ? 0 : -1;
+        }
+
+        renderFeed();
+
+        if (options && options.scroll) {
+          ui.feedSection.scrollIntoView({
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+            block: 'start'
+          });
+        }
+      }
+
+      for (let i = 0; i < ui.tabButtons.length; i += 1) {
+        (function (button, index) {
+          button.addEventListener('click', function () {
+            setFilter(button.dataset.filter);
+          });
+
+          button.addEventListener('keydown', function (event) {
+            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+            event.preventDefault();
+            const direction = event.key === 'ArrowRight' ? 1 : -1;
+            const nextIndex = (index + direction + ui.tabButtons.length) % ui.tabButtons.length;
+            const nextTab = ui.tabButtons[nextIndex];
+            setFilter(nextTab.dataset.filter);
+            nextTab.focus();
+          });
+        })(ui.tabButtons[i], i);
+      }
+
+      for (let i = 0; i < ui.kpiButtons.length; i += 1) {
+        (function (button) {
+          button.addEventListener('click', function () {
+            setFilter(button.dataset.kpiFilter, { scroll: true });
+          });
+        })(ui.kpiButtons[i]);
+      }
+
+      ui.feedEmptyAction.addEventListener('click', function () {
+        if (state.emptyAction === 'retry') {
+          pollNow();
+        } else if (state.emptyAction === 'reset') {
+          setFilter('all', { scroll: true });
+        }
+      });
+
+      ui.offlineRetry.addEventListener('click', pollNow);
+
+      // ---------------------------------------------------------------------
+      // Theme
+      // ---------------------------------------------------------------------
+      function updateThemeUI() {
+        const isDark = document.documentElement.classList.contains('dark');
+        const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+        ui.themeToggle.setAttribute('aria-label', label);
+        ui.themeToggle.title = label;
+        ui.themeToggle.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+
+        const themeColor = document.querySelector('meta[name="theme-color"]');
+        if (themeColor) themeColor.setAttribute('content', isDark ? '#020617' : '#f1f5f9');
+      }
+
+      function setTheme(theme) {
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        try {
+          localStorage.setItem(THEME_KEY, theme);
+        } catch (error) {
+          // Private browsing may block localStorage; the current session still works.
+        }
+        updateThemeUI();
+      }
+
+      ui.themeToggle.addEventListener('click', function () {
+        const isDark = document.documentElement.classList.contains('dark');
+        setTheme(isDark ? 'light' : 'dark');
+      });
+
+      // ---------------------------------------------------------------------
+      // Background polling lifecycle
+      // ---------------------------------------------------------------------
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          if (pollTimer) {
+            window.clearTimeout(pollTimer);
+            pollTimer = null;
+          }
+        } else {
+          pollNow();
+        }
+      });
+
+      window.addEventListener('online', pollNow);
+      window.addEventListener('offline', function () {
+        setConnection('error');
+      });
+
+      // ---------------------------------------------------------------------
+      // Boot
+      // ---------------------------------------------------------------------
+      function init() {
+        updateThemeUI();
+        updateSyncLabels();
+
+        for (let i = 0; i < ui.tabButtons.length; i += 1) {
+          ui.tabButtons[i].tabIndex = ui.tabButtons[i].getAttribute('aria-selected') === 'true' ? 0 : -1;
+        }
+
+        setConnection('connecting');
+        renderStats();
+        renderSpotlight();
+        renderFeed();
+
+        poll();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
